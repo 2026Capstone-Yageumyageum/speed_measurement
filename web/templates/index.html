@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Speed Lab</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body class="page-shell">
+    <main class="page">
+      {% with messages = get_flashed_messages() %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for message in messages %}
+              <div class="flash-message">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <section class="hero-card">
+        <div class="hero-top">
+          <div>
+            <p class="eyebrow">Speed Lab</p>
+            <h1>구속 측정 실험용 웹사이트</h1>
+            <p class="hero-copy">
+              후방 투구 영상을 올린 뒤, 실제 거리와 릴리즈/도착 프레임으로
+              구속을 계산하는 실험용 사이트입니다. 각 업로드는 <code>exp1</code>, <code>exp2</code>처럼 자동으로 분리 저장됩니다.
+            </p>
+          </div>
+          <a class="secondary-link" href="{{ url_for('archive_page') }}">전체 실험 보기</a>
+        </div>
+
+        <form class="upload-panel" action="{{ url_for('upload_video') }}" method="post" enctype="multipart/form-data">
+          <label class="field">
+            <span class="field-label">구속 실험 영상</span>
+            <input type="file" name="video_file" accept=".mp4,.mov,.avi,.m4v,video/mp4,video/quicktime,video/x-msvideo" required>
+          </label>
+
+          <div class="field-grid">
+            <label class="field">
+              <span class="field-label">입력 FPS</span>
+              <input type="number" name="input_fps" min="1" step="0.1" value="{{ default_fps }}">
+              <span class="field-hint">새 실험을 만들 때 쓰는 기본 FPS입니다. 화면녹화 파일은 실험 화면에서 감지 FPS를 적용할 수 있습니다.</span>
+            </label>
+            <label class="field">
+              <span class="field-label">촬영 시점</span>
+              <select name="camera_view">
+                {% for value, label in camera_view_options %}
+                  <option value="{{ value }}" {% if value == default_camera_view %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">후방 실제 거리 (m)</span>
+              <input type="number" name="target_distance_m" min="0.1" step="0.1" value="{{ default_target_distance_m }}">
+            </label>
+            <label class="field">
+              <span class="field-label">릴리즈 보정 (m)</span>
+              <input type="number" name="release_extension_m" min="0" step="0.1" value="{{ default_release_extension_m }}">
+            </label>
+          </div>
+
+          <label class="field">
+            <span class="field-label">실험 메모</span>
+            <textarea name="note" rows="3" placeholder="예: 아이폰 60fps, 삼각대 고정, 네트까지 16m"></textarea>
+          </label>
+
+          <div class="helper-box">
+            <strong>권장 촬영 조건</strong>
+            <ul class="plain-list">
+              <li>카메라는 투구 방향 뒤쪽에서 고정</li>
+              <li>60fps 이상, 흔들리지 않게 고정</li>
+              <li>릴리즈 프레임과 포수/네트 도착 프레임이 보이게 촬영</li>
+              <li>실제 거리와 릴리즈 보정값을 미리 측정</li>
+            </ul>
+          </div>
+
+          <button class="primary-button" type="submit">새 구속 실험 만들기</button>
+        </form>
+      </section>
+
+      <section class="media-card">
+        <div class="section-head">
+          <p class="eyebrow">Recent Experiments</p>
+          <h2>최근 실험</h2>
+        </div>
+        {% if recent_experiments %}
+          <div class="archive-grid">
+            {% for item in recent_experiments %}
+              <article class="archive-card">
+                <div class="archive-head">
+                  <p class="archive-title">{{ item.exp_name }}</p>
+                  <span class="archive-pill">{{ item.camera_view_label }}</span>
+                </div>
+                <p class="archive-copy">{{ item.display_title }}</p>
+                <p class="archive-copy">TOF 기록: {{ item.tof_count }}</p>
+                <p class="archive-copy">
+                  최근 구속:
+                  {% if item.latest_speed_kmh is number %}
+                    {{ "%.2f"|format(item.latest_speed_kmh) }} km/h
+                  {% else %}
+                    아직 없음
+                  {% endif %}
+                </p>
+                <p class="archive-copy">업데이트: {{ item.updated_at }}</p>
+                <a class="primary-inline-link" href="{{ item.url }}">실험 열기</a>
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="empty-copy">아직 만든 구속 실험이 없습니다.</p>
+        {% endif %}
+      </section>
+    </main>
+  </body>
+</html>

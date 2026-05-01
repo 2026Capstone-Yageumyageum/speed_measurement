@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ experiment.exp_name }} - Speed Lab</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}?v=6">
+  </head>
+  <body class="page-shell">
+    <main class="page">
+      <section class="hero-card">
+        <div class="hero-top">
+          <div>
+            <p class="eyebrow">{{ experiment.exp_name }}</p>
+            <h1>{{ experiment.display_title }}</h1>
+            <p class="hero-copy">
+              실제 거리와 릴리즈/도착 프레임을 기준으로 평균 구속을 계산합니다.
+              현재 페이지는 후방 거리 기반 TOF 측정만 남겨둔 정리 버전입니다.
+            </p>
+          </div>
+          <div class="hero-actions">
+            <a class="secondary-link" href="{{ url_for('index') }}">새 실험 만들기</a>
+            <a class="secondary-link" href="{{ url_for('archive_page') }}">전체 실험 보기</a>
+          </div>
+        </div>
+
+        <div class="meta-grid">
+          <article class="meta-card">
+            <span class="meta-label">입력 파일</span>
+            <strong class="meta-value">{{ experiment.input_video_filename }}</strong>
+          </article>
+          <article class="meta-card">
+            <span class="meta-label">촬영 시점</span>
+            <strong class="meta-value">{{ experiment.camera_view_label }}</strong>
+          </article>
+          <article class="meta-card">
+            <span class="meta-label">입력 FPS</span>
+            <strong class="meta-value" id="meta-input-fps">{{ "%.2f"|format(experiment.input_fps) }}</strong>
+          </article>
+          <article class="meta-card">
+            <span class="meta-label">감지 FPS</span>
+            <strong class="meta-value">{{ "%.2f"|format(experiment.fps_detected) if experiment.fps_detected else "-" }}</strong>
+          </article>
+          <article class="meta-card">
+            <span class="meta-label">총 프레임 수</span>
+            <strong class="meta-value">{{ experiment.frame_count }}</strong>
+          </article>
+          <article class="meta-card">
+            <span class="meta-label">후방 실제 거리</span>
+            <strong class="meta-value" id="meta-target-distance">{{ "%.2f"|format(experiment.target_distance_m) }} m</strong>
+          </article>
+          <article class="meta-card">
+            <span class="meta-label">릴리즈 보정</span>
+            <strong class="meta-value" id="meta-release-extension">{{ "%.2f"|format(experiment.release_extension_m) }} m</strong>
+          </article>
+          <article class="meta-card">
+            <span class="meta-label">TOF 기록</span>
+            <strong class="meta-value">{{ experiment.tof_count }}</strong>
+          </article>
+        </div>
+
+        {% if experiment.note %}
+          <p class="note-copy"><strong>실험 메모:</strong> {{ experiment.note }}</p>
+        {% endif %}
+      </section>
+
+      <section class="media-card source-video-card">
+        <div class="section-head">
+          <p class="eyebrow">Source Video</p>
+          <h2>원본 영상</h2>
+        </div>
+        <div class="source-video-wrap">
+          <video class="source-video" controls preload="metadata" playsinline style="width: min(100%, 540px); max-height: 540px; height: auto; object-fit: contain;">
+            <source src="{{ experiment.video_url }}" type="video/mp4">
+          </video>
+        </div>
+      </section>
+
+      <section
+        class="media-card"
+        data-speed-lab
+        data-exp-name="{{ experiment.exp_name }}"
+        data-frame-url-template="{{ experiment.frame_url_template }}"
+        data-frame-count="{{ experiment.frame_count }}"
+        data-input-fps="{{ experiment.input_fps }}"
+        data-detected-fps="{{ experiment.fps_detected }}"
+      >
+        <div class="section-head">
+          <p class="eyebrow">Time Of Flight</p>
+          <h2>실제 거리 기반 구속 측정</h2>
+          <p class="hero-copy">
+            릴리즈 프레임과 포수/네트 도착 프레임을 고른 뒤, 실제 거리와 릴리즈 보정값을 입력해 주세요.
+            계산식은 <code>유효거리 / 비행시간 * 3.6</code>입니다.
+          </p>
+        </div>
+
+        <div class="workspace-grid">
+          <article class="workbench-card">
+            <div class="canvas-head">
+              <div>
+                <h3>릴리즈 프레임</h3>
+                <p class="frame-copy" id="frame-a-label">Frame {{ experiment.default_frame_a }}</p>
+              </div>
+            </div>
+            <input id="frame-a-slider" type="range" min="0" max="{{ experiment.frame_count - 1 if experiment.frame_count else 0 }}" value="{{ experiment.default_frame_a }}">
+            <canvas id="frame-a-canvas" class="frame-canvas" width="640" height="360"></canvas>
+          </article>
+
+          <article class="workbench-card">
+            <div class="canvas-head">
+              <div>
+                <h3>도착 프레임</h3>
+                <p class="frame-copy" id="frame-b-label">Frame {{ experiment.default_frame_b }}</p>
+              </div>
+            </div>
+            <input id="frame-b-slider" type="range" min="0" max="{{ experiment.frame_count - 1 if experiment.frame_count else 0 }}" value="{{ experiment.default_frame_b }}">
+            <canvas id="frame-b-canvas" class="frame-canvas" width="640" height="360"></canvas>
+          </article>
+        </div>
+
+        <div class="tof-panel">
+          <div class="canvas-head">
+            <div>
+              <h3>거리/시간 입력</h3>
+              <p class="frame-copy">슬라이더를 움직이면 릴리즈/도착 프레임 값이 같이 바뀝니다.</p>
+            </div>
+            <span class="archive-pill" id="tof-confidence-pill">대기</span>
+          </div>
+
+          <div class="field-grid">
+            <label class="field">
+              <span class="field-label">릴리즈 프레임</span>
+              <input id="tof-release-frame" type="number" min="0" max="{{ experiment.frame_count - 1 if experiment.frame_count else 0 }}" value="{{ experiment.default_frame_a }}">
+            </label>
+            <label class="field">
+              <span class="field-label">도착 프레임</span>
+              <input id="tof-arrival-frame" type="number" min="1" max="{{ experiment.frame_count - 1 if experiment.frame_count else 0 }}" value="{{ experiment.default_frame_b }}">
+            </label>
+            <label class="field">
+              <span class="field-label">실제 거리 (m)</span>
+              <input id="tof-target-distance" type="number" min="0.1" step="0.1" value="{{ experiment.target_distance_m }}">
+            </label>
+            <label class="field">
+              <span class="field-label">릴리즈 보정 (m)</span>
+              <input id="tof-release-extension" type="number" min="0" step="0.1" value="{{ experiment.release_extension_m }}">
+            </label>
+            <label class="field">
+              <span class="field-label">FPS</span>
+              <input id="tof-fps" type="number" min="1" step="0.1" value="{{ experiment.input_fps }}">
+              {% if experiment.fps_detected %}
+                <span class="field-hint">감지 FPS: {{ "%.2f"|format(experiment.fps_detected) }}</span>
+                <button type="button" class="secondary-button compact-button" id="use-detected-fps">감지 FPS 적용</button>
+              {% else %}
+                <span class="field-hint">업로드할 때 입력한 FPS를 사용합니다.</span>
+              {% endif %}
+            </label>
+          </div>
+
+          <label class="field">
+            <span class="field-label">측정 메모</span>
+            <textarea id="tof-note" rows="2" placeholder="예: 실제 거리 16m, 네트 충돌 프레임 기준"></textarea>
+          </label>
+
+          <div class="auto-frame-box" id="auto-frame-result">
+            <strong>자동 탐지</strong>
+            {% if experiment.latest_frame_detection %}
+              <p class="status-copy">
+                최근 결과: 릴리즈 Frame {{ experiment.latest_frame_detection.release_frame }}
+                / 도착 Frame {{ experiment.latest_frame_detection.arrival_frame }}
+                / 비행 {{ experiment.latest_frame_detection.frame_delta }}프레임
+              </p>
+            {% else %}
+              <p class="status-copy">릴리즈/도착 프레임을 자동으로 추정한 뒤, 위 프레임 입력칸에 넣습니다.</p>
+            {% endif %}
+          </div>
+
+          <div class="measurement-grid tof-result-grid">
+            <article class="meta-card">
+              <span class="meta-label">TOF 예상 구속</span>
+              <strong class="meta-value highlight-value" id="tof-speed-preview">
+                {% if experiment.latest_tof_run %}
+                  {{ "%.2f"|format(experiment.latest_tof_run.speed_kmh) }} km/h
+                {% else %}
+                  -
+                {% endif %}
+              </strong>
+            </article>
+            <article class="meta-card">
+              <span class="meta-label">±1프레임 범위</span>
+              <strong class="meta-value" id="tof-error-preview">
+                {% if experiment.latest_tof_run %}
+                  {{ "%.2f"|format(experiment.latest_tof_run.speed_kmh_lower_1f) }} - {{ "%.2f"|format(experiment.latest_tof_run.speed_kmh_upper_1f) }} km/h
+                {% else %}
+                  -
+                {% endif %}
+              </strong>
+            </article>
+            <article class="meta-card">
+              <span class="meta-label">비행 프레임</span>
+              <strong class="meta-value" id="tof-frame-delta-preview">
+                {% if experiment.latest_tof_run %}
+                  {{ experiment.latest_tof_run.frame_delta }}
+                {% else %}
+                  -
+                {% endif %}
+              </strong>
+            </article>
+            <article class="meta-card">
+              <span class="meta-label">유효 거리</span>
+              <strong class="meta-value" id="tof-distance-preview">
+                {% if experiment.latest_tof_run %}
+                  {{ "%.2f"|format(experiment.latest_tof_run.effective_distance_m) }} m
+                {% else %}
+                  -
+                {% endif %}
+              </strong>
+            </article>
+          </div>
+
+          <div class="button-row">
+            <button type="button" class="secondary-button" id="auto-detect-frames">릴리즈/도착 자동 탐지</button>
+            <button type="button" class="secondary-button" id="save-experiment-settings">실험 기준값 저장</button>
+            <button type="button" class="primary-button" id="save-tof-measurement">후방 구속 저장</button>
+          </div>
+
+          <p class="status-copy" id="tof-status">
+            {% if experiment.latest_tof_run %}
+              최근 TOF 측정: {{ experiment.latest_tof_run.created_at }}
+            {% else %}
+              아직 TOF 측정을 저장하지 않았습니다.
+            {% endif %}
+          </p>
+          <div class="warning-list" id="tof-warning-list"></div>
+        </div>
+      </section>
+
+      <section class="media-card">
+        <div class="section-head">
+          <p class="eyebrow">Records</p>
+          <h2>거리/시간 측정 기록</h2>
+        </div>
+        {% if experiment.tof_runs %}
+          <div class="table-wrap" id="tof-run-table-wrap">
+            <table class="measurement-table">
+              <thead>
+                <tr>
+                  <th>시각</th>
+                  <th>프레임</th>
+                  <th>거리</th>
+                  <th>시간</th>
+                  <th>신뢰도</th>
+                  <th>구속</th>
+                  <th>±1F</th>
+                </tr>
+              </thead>
+              <tbody id="tof-run-table-body">
+                {% for item in experiment.tof_runs|reverse %}
+                  <tr>
+                    <td>{{ item.created_at }}</td>
+                    <td>{{ item.release_frame }} → {{ item.arrival_frame }}</td>
+                    <td>{{ "%.2f"|format(item.effective_distance_m) }} m</td>
+                    <td>{{ "%.4f"|format(item.time_sec) }} s</td>
+                    <td>{{ item.confidence }}</td>
+                    <td><strong>{{ "%.2f"|format(item.speed_kmh) }} km/h</strong></td>
+                    <td>{{ "%.2f"|format(item.speed_kmh_lower_1f) }} - {{ "%.2f"|format(item.speed_kmh_upper_1f) }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="empty-copy" id="empty-tof-runs">아직 저장된 TOF 기록이 없습니다.</p>
+          <div class="table-wrap is-hidden" id="tof-run-table-wrap">
+            <table class="measurement-table">
+              <thead>
+                <tr>
+                  <th>시각</th>
+                  <th>프레임</th>
+                  <th>거리</th>
+                  <th>시간</th>
+                  <th>신뢰도</th>
+                  <th>구속</th>
+                  <th>±1F</th>
+                </tr>
+              </thead>
+              <tbody id="tof-run-table-body"></tbody>
+            </table>
+          </div>
+        {% endif %}
+      </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='experiment.js') }}"></script>
+  </body>
+</html>

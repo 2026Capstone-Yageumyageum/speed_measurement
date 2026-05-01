@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Speed Lab Archive</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body class="page-shell">
+    <main class="page">
+      <section class="hero-card">
+        <div class="hero-top">
+          <div>
+            <p class="eyebrow">Archive</p>
+            <h1>구속 실험 보관함</h1>
+            <p class="hero-copy">실험마다 <code>speed/result/expN</code> 폴더가 생성되고, 여기서 다시 열어볼 수 있습니다.</p>
+          </div>
+          <a class="secondary-link" href="{{ url_for('index') }}">홈으로</a>
+        </div>
+      </section>
+
+      <section class="media-card">
+        <div class="section-head">
+          <p class="eyebrow">Experiments</p>
+          <h2>전체 실험</h2>
+        </div>
+        {% if experiments %}
+          <div class="archive-grid">
+            {% for item in experiments %}
+              <article class="archive-card">
+                <div class="archive-head">
+                  <p class="archive-title">{{ item.exp_name }}</p>
+                  <span class="archive-pill">{{ item.camera_view_label }}</span>
+                </div>
+                <p class="archive-copy">{{ item.display_title }}</p>
+                <p class="archive-copy">TOF 기록: {{ item.tof_count }}</p>
+                <p class="archive-copy">
+                  최근 구속:
+                  {% if item.latest_speed_kmh is number %}
+                    {{ "%.2f"|format(item.latest_speed_kmh) }} km/h
+                  {% else %}
+                    아직 없음
+                  {% endif %}
+                </p>
+                <p class="archive-copy">업데이트: {{ item.updated_at }}</p>
+                <a class="primary-inline-link" href="{{ item.url }}">실험 열기</a>
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="empty-copy">아직 저장된 실험이 없습니다.</p>
+        {% endif %}
+      </section>
+    </main>
+  </body>
+</html>

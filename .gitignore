@@ -1,0 +1,12 @@
+.DS_Store
+
+# Python local environment and cache
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+
+# Runtime-generated experiment data
+result/
+uploads/

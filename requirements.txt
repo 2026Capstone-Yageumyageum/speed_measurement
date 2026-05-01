@@ -1,0 +1,4 @@
+# Python dependencies for the speed measurement Flask server.
+# ffmpeg and ffprobe are system dependencies and must be installed separately.
+Flask>=3.0,<4.0
+Werkzeug>=3.0,<4.0
